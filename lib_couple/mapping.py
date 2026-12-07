@@ -12,7 +12,27 @@ def empty_tensor(h: int, w: int) -> torch.Tensor:
     return torch.zeros((h, w)).unsqueeze(0)
 
 
+def model_kind(model) -> str:
+    family = getattr(model, "family", None)
+    return getattr(family, "name", None) or type(model).__name__
+
+
+def is_native(model) -> bool:
+    """reForge models sampled through its native (ComfyUI) path"""
+    return getattr(getattr(model, "family", None), "sampling_mode", None) == "native"
+
+
 def text2cond(sd_model, texts: str) -> list[torch.Tensor]:
+    if is_native(sd_model):
+        if model_kind(sd_model) != "Anima":
+            raise NotImplementedError(
+                f"Only Anima is Supported among the native families of reForge, not {model_kind(sd_model)}..."
+            )
+        from modules_forge import prompt_route
+
+        clip = sd_model.forge_objects.clip
+        return prompt_route.encode(clip, prompt_route.route(sd_model), texts[0])
+
     cond = sd_model.get_learned_conditioning(texts)
 
     if sd_model.is_sdxl:

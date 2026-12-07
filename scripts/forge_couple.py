@@ -13,7 +13,9 @@ from lib_couple.mapping import (
     advanced_mapping,
     basic_mapping,
     empty_tensor,
+    is_native,
     mask_mapping,
+    model_kind,
 )
 from lib_couple.tile_funcs import calculate_tiles
 from lib_couple.ui import couple_ui
@@ -271,6 +273,7 @@ class ForgeCouple(scripts.Script):
             return
 
         # ===== Init =====
+        native: bool = is_native(p.sd_model) and model_kind(p.sd_model) == "Anima"
         WIDTH: int = p.hr_upscale_to_x if self.is_hr else p.width
         HEIGHT: int = p.hr_upscale_to_y if self.is_hr else p.height
         IS_HORIZONTAL: bool = direction == "Horizontal"
@@ -290,39 +293,45 @@ class ForgeCouple(scripts.Script):
         # ===== Init =====
 
         # ===== Tiles =====
-        match mode:
-            case "Basic":
-                fc_args = basic_mapping(
-                    p.sd_model,
-                    self.couples,
-                    WIDTH,
-                    HEIGHT,
-                    LINE_COUNT,
-                    IS_HORIZONTAL,
-                    background,
-                    TILE_SIZE,
-                    TILE_WEIGHT,
-                    BG_WEIGHT,
-                )
+        try:
+            match mode:
+                case "Basic":
+                    fc_args = basic_mapping(
+                        p.sd_model,
+                        self.couples,
+                        WIDTH,
+                        HEIGHT,
+                        LINE_COUNT,
+                        IS_HORIZONTAL,
+                        background,
+                        TILE_SIZE,
+                        TILE_WEIGHT,
+                        BG_WEIGHT,
+                    )
 
-            case "Mask":
-                mapping: list[dict] = self.get_mask() or mapping
+                case "Mask":
+                    mapping: list[dict] = self.get_mask() or mapping
 
-                fc_args = mask_mapping(
-                    p.sd_model,
-                    self.couples,
-                    WIDTH,
-                    HEIGHT,
-                    LINE_COUNT,
-                    mapping,
-                    background,
-                    BG_WEIGHT,
-                )
+                    fc_args = mask_mapping(
+                        p.sd_model,
+                        self.couples,
+                        WIDTH,
+                        HEIGHT,
+                        LINE_COUNT,
+                        mapping,
+                        background,
+                        BG_WEIGHT,
+                    )
 
-            case "Advanced":
-                fc_args = advanced_mapping(
-                    p.sd_model, self.couples, WIDTH, HEIGHT, mapping
-                )
+                case "Advanced":
+                    fc_args = advanced_mapping(
+                        p.sd_model, self.couples, WIDTH, HEIGHT, mapping
+                    )
+        finally:
+            if native:
+                from modules_forge import dynamic_vram
+
+                dynamic_vram.after_stage()
         # ===== Tiles =====
 
         assert len(fc_args.keys()) // 2 == LINE_COUNT
@@ -330,7 +339,16 @@ class ForgeCouple(scripts.Script):
         unet = p.sd_model.forge_objects.unet
         base_mask = empty_tensor(HEIGHT, WIDTH)
 
-        if is_neo and p.sd_model.model_config.huggingface_repo.endswith("Anima"):
+        if native:
+            from lib_couple.reforge_dit import AttentionCoupleReForge
+
+            # the native hires pass reuses this unet without before_hr: the wrapper tells it apart by the latent size
+            shape = getattr(kwargs.get("x", None), "shape", None)
+            latent_size = tuple(shape[-2:]) if shape else (HEIGHT // 8, WIDTH // 8)
+            patched_unet = AttentionCoupleReForge.patch_dit(
+                unet, base_mask, fc_args, disable_hr, latent_size
+            )
+        elif is_neo and p.sd_model.model_config.huggingface_repo.endswith("Anima"):
             patched_unet = AttentionCoupleAnima.patch_dit(
                 unet, base_mask, WIDTH, HEIGHT, fc_args
             )
