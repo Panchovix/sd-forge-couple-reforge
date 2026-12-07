@@ -3,6 +3,26 @@ This is an Extension for the Forge Webui, which allows you to ~~generate couples
 
 > Support [Forge Classic](https://github.com/Haoming02/sd-webui-forge-classic/tree/classic) / [Forge Neo](https://github.com/Haoming02/sd-webui-forge-classic/tree/neo)
 
+## reForge
+
+This fork also runs on [reForge](https://github.com/Panchovix/stable-diffusion-webui-reForge). SD1 and SDXL work as before, and **Anima** works through the native path of reForge:
+
+- **Basic**, **Mask** and **Advanced** modes
+- each region is encoded the same way as the prompt, and only the positive pass is changed, as in Forge Neo
+- **Hires. Fix**: the native hires pass is told apart by its latent size; with **Compatibility** enabled it runs without Forge Couple, otherwise the regions are applied at the new size
+
+Limitations:
+
+- **Tile Mode** (img2img) is not supported on Anima
+- the other native families of reForge (MOSS Image, Krea2 and the rest) are not supported
+- `AND` inside a region is kept as text of that region
+
+To install, clone this repository into the `extensions` folder of reForge (`reforge` is the default branch):
+
+```
+git clone https://github.com/Panchovix/sd-forge-couple-reforge extensions/sd-forge-couple
+```
+
 ## Showcase
 > Trying to generate "jesus christ arguing with santa claus"
 
