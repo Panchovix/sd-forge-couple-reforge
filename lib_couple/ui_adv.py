@@ -18,12 +18,12 @@ def advanced_ui(
 
     mapping = gr.JSON(value=DEFAULT_MAPPING, visible=False)
 
-    mapping_paste_field = gr.Textbox(visible=False, elem_classes="fc_paste_field")
+    mapping_paste_field = gr.Textbox(visible="hidden", elem_classes="fc_paste_field")
     mapping_paste_field.change(
         on_entry, mapping_paste_field, mapping, show_progress="hidden"
     ).success(None, **js(f'() => {{ ForgeCouple.onPaste("{m}"); }}'))
 
-    mapping_entry_field = gr.Textbox(visible=False, elem_classes="fc_entry_field")
+    mapping_entry_field = gr.Textbox(visible="hidden", elem_classes="fc_entry_field")
     mapping_entry_field.change(
         on_entry, mapping_entry_field, mapping, show_progress="hidden"
     ).success(None, **js(f'() => {{ ForgeCouple.preview("{m}"); }}'))
@@ -73,7 +73,7 @@ def advanced_ui(
         type="pil",
         interactive=False,
         height=512,
-        show_download_button=False,
+        buttons=[],
         show_label=False,
     )
 
@@ -84,13 +84,13 @@ def advanced_ui(
     preview_res = gr.Textbox(
         lines=1,
         max_lines=1,
-        visible=False,
+        visible="hidden",
         interactive=True,
         elem_classes="fc_preview_res",
     )
 
     preview_btn = gr.Button(
-        visible=False,
+        visible="hidden",
         interactive=True,
         elem_classes="fc_preview",
     )

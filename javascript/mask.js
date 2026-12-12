@@ -168,8 +168,8 @@ class ForgeCoupleMaskHandler {
     #onSubmitPrompt() {
         const prompts = this.#allRows.map((row) => row.txt.value);
 
-        const radio = this.#background.querySelector("div.wrap>label.selected>span");
-        const background = radio.textContent;
+        const radio = this.#background.querySelector("div.wrap>label.selected>span") || this.#background.querySelector("input:checked")?.closest("label")?.querySelector("span") || this.#background.querySelector("input:checked")?.parentElement?.querySelector("span");
+        const background = radio ? radio.textContent : "None";
 
         const existingPrompts = this.#promptField.value.split(this.#separator).map((line) => line.trim());
 
@@ -239,8 +239,8 @@ class ForgeCoupleMaskHandler {
         const prompt = this.#promptField.value;
         let prompts = prompt.split(this.#separator).map((line) => line.trim());
 
-        const radio = this.#background.querySelector("div.wrap>label.selected>span");
-        const background = radio.textContent;
+        const radio = this.#background.querySelector("div.wrap>label.selected>span") || this.#background.querySelector("input:checked")?.closest("label")?.querySelector("span") || this.#background.querySelector("input:checked")?.parentElement?.querySelector("span");
+        const background = radio ? radio.textContent : "None";
 
         if (background === "First Line") prompts = prompts.slice(1);
         else if (background === "Last Line") prompts = prompts.slice(0, -1);

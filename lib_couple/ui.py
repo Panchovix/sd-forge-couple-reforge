@@ -73,6 +73,8 @@ def couple_ui(script, is_img2img: bool, title: str):
         open=False,
     ):
         if is_img2img and not getattr(opts, "fc_no_tile", False):
+            tabs = gr.Tabs()
+            tabs.__enter__()
             tab1 = gr.Tab(label="Regions")
             tab1.__enter__()
 
@@ -110,7 +112,7 @@ def couple_ui(script, is_img2img: bool, title: str):
                     scale=2,
                 )
 
-                placeholder = gr.Group(visible=False, elem_classes="fc_placeholder")
+                placeholder = gr.Group(visible="hidden", elem_classes="fc_placeholder")
                 placeholder.do_not_save_to_config = True
 
                 background = gr.Radio(
@@ -141,7 +143,7 @@ def couple_ui(script, is_img2img: bool, title: str):
                 show_progress="hidden",
             ).success(None, **js(f'() => {{ ForgeCouple.onBackgroundChange("{m}"); }}'))
 
-        with gr.Group(visible=False, elem_classes="fc_adv") as adv_settings:
+        with gr.Group(visible="hidden", elem_classes="fc_adv") as adv_settings:
             preview_btn, preview_res, mapping_paste_field, mapping, pull_btn = (
                 advanced_ui(is_img2img, m, mode)
             )
@@ -158,7 +160,7 @@ def couple_ui(script, is_img2img: bool, title: str):
                     CoupleDataTransfer.T2I_ADV_PASTE = mapping_paste_field
                     CoupleDataTransfer.T2I_ADV_PULL = pull_btn
 
-        with gr.Group(visible=False, elem_classes="fc_msk") as msk_settings:
+        with gr.Group(visible="hidden", elem_classes="fc_msk") as msk_settings:
             couple_mask = CoupleMaskData(is_img2img)
             couple_mask.mask_ui(preview_btn, preview_res, mode)
 
@@ -186,11 +188,11 @@ def couple_ui(script, is_img2img: bool, title: str):
 
         def on_mode_change(choice: str):
             return [
-                gr.update(visible=(choice in ("Basic", "Mask"))),
-                gr.update(visible=(choice == "Basic")),
-                gr.update(visible=(choice == "Advanced")),
-                gr.update(visible=(choice == "Mask")),
-                gr.update(visible=(choice == "Mask")),
+                gr.update(visible=(True if choice in ("Basic", "Mask") else "hidden")),
+                gr.update(visible=(True if choice == "Basic" else "hidden")),
+                gr.update(visible=(True if choice == "Advanced" else "hidden")),
+                gr.update(visible=(True if choice == "Mask" else "hidden")),
+                gr.update(visible=(True if choice == "Mask" else "hidden")),
             ]
 
         mode.change(
@@ -221,6 +223,7 @@ def couple_ui(script, is_img2img: bool, title: str):
             tab1.__exit__()
             with gr.Tab(label="Tiles"):
                 tile_args = tile_ui()
+            tabs.__exit__()
 
         else:
             tile_args = [gr.State(None)] * 6

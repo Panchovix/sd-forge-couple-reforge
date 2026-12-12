@@ -80,7 +80,7 @@ class CoupleMaskData:
                 "Override Mask", interactive=False, elem_classes="round-btn"
             )
 
-        with gr.Row(visible=False):
+        with gr.Group(visible="hidden"):
             operation = gr.Textbox(interactive=True, elem_classes="fc_msk_op")
             operation_btn = gr.Button("op", elem_classes="fc_msk_op_btn")
 
@@ -95,16 +95,15 @@ class CoupleMaskData:
             image_mode="RGB",
             type="pil",
             interactive=False,
-            show_download_button=False,
+            buttons=[],
             elem_classes="fc_msk_preview",
         )
 
         msk_gallery = gr.Gallery(
             show_label=False,
-            show_share_button=False,
-            show_download_button=False,
+            buttons=[],
             interactive=False,
-            visible=False,
+            visible="hidden",
             elem_classes="fc_msk_gal",
         )
 
@@ -115,7 +114,7 @@ class CoupleMaskData:
             elem_classes="round-btn",
         )
 
-        weights_field = gr.Textbox(visible=False, elem_classes="fc_msk_weights")
+        weights_field = gr.Textbox(visible="hidden", elem_classes="fc_msk_weights")
 
         dummy = None if is_neo else gr.State()
 
@@ -124,8 +123,8 @@ class CoupleMaskData:
                 image_mode="RGBA",
                 label="Upload Background",
                 type="pil",
-                sources="upload",
-                show_download_button=False,
+                sources=["upload"],
+                buttons=[],
                 interactive=True,
                 height=256,
                 elem_id="fc_msk_upload_bg",
@@ -135,8 +134,8 @@ class CoupleMaskData:
                 image_mode="RGBA",
                 label="Upload Mask",
                 type="pil",
-                sources="upload",
-                show_download_button=False,
+                sources=["upload"],
+                buttons=[],
                 interactive=True,
                 height=256,
                 elem_id="fc_msk_upload_mask",
