@@ -1,3 +1,4 @@
+import math
 from json import dumps, loads
 from json.decoder import JSONDecodeError
 from typing import Final
@@ -24,9 +25,19 @@ COLORS: Final[tuple[str]] = (
 
 
 def validate_mapping(data: list, log: bool = False) -> bool:
-    for x1, x2, y1, y2, w in data:
+    if not isinstance(data, list) or not data:
+        return False
+
+    for row in data:
+        # A row can arrive as None (e.g. JSON `null` from an unfinished UI row)
+        if not isinstance(row, (list, tuple)) or len(row) != 5:
+            if log:
+                logger.error("Each mapping row must be [x1, x2, y1, y2, w]...")
+            return False
+
+        x1, x2, y1, y2, w = row
         for v in (x1, x2, y1, y2, w):
-            if not (isinstance(v, float) or isinstance(v, int)):
+            if type(v) not in (int, float) or not math.isfinite(v):
                 if log:
                     logger.error('Mappings must be "float"...')
                 return False
@@ -36,9 +47,9 @@ def validate_mapping(data: list, log: bool = False) -> bool:
                 logger.error("Region range must be between 0.0 and 1.0...")
             return False
 
-        if x2 < x1 or y2 < y1:
+        if w < 0 or x2 <= x1 or y2 <= y1:
             if log:
-                logger.error('"to" value must be larger than "from" value...')
+                logger.error('"to" value must exceed "from" and weight must be nonnegative')
             return False
 
     return True
@@ -58,7 +69,7 @@ def visualize_mapping(mode: str, res: str, mapping: list) -> Image.Image:
 
     matt = Image.new("RGBA", (p_width, p_height), (0, 0, 0, 64))
 
-    if not (validate_mapping(mapping)):
+    if not validate_mapping(mapping):
         return matt
 
     line_width = int(max(min(p_width, p_height) / 128, 4.0))
@@ -82,14 +93,20 @@ def visualize_mapping(mode: str, res: str, mapping: list) -> Image.Image:
 
 
 def on_entry(data: str) -> list[list]:
-    if not data.strip():
+    if not isinstance(data, str) or not data.strip():
         return gr.skip()
 
     try:
-        return loads(data)
+        result = loads(data)
     except JSONDecodeError:
         logger.error("Something went wrong while parsing advanced mapping...")
-        return DEFAULT_MAPPING
+        return []
+
+    if not validate_mapping(result, log=True):
+        logger.error("Advanced mapping must be a list of rows...")
+        return []
+
+    return result
 
 
 def on_pull(data: dict) -> str:
@@ -97,7 +114,7 @@ def on_pull(data: dict) -> str:
         return ""
 
     try:
-        return dumps(data)
-    except JSONDecodeError:
+        return dumps(data, allow_nan=False)
+    except (TypeError, ValueError):
         logger.error("Something went wrong while parsing advanced mapping...")
         return ""

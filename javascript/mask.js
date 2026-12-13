@@ -168,27 +168,8 @@ class ForgeCoupleMaskHandler {
     #onSubmitPrompt() {
         const prompts = this.#allRows.map((row) => row.txt.value);
 
-        const radio = this.#background.querySelector("div.wrap>label.selected>span") || this.#background.querySelector("input:checked")?.closest("label")?.querySelector("span") || this.#background.querySelector("input:checked")?.parentElement?.querySelector("span");
-        const background = radio ? radio.textContent : "None";
-
-        const existingPrompts = this.#promptField.value.split(this.#separator).map((line) => line.trim());
-
-        if (existingPrompts.length > 0) {
-            if (background === "First Line") prompts.unshift(existingPrompts.shift());
-            else if (background === "Last Line") prompts.push(existingPrompts.pop());
-        }
-
-        const oldLen = existingPrompts.length;
-        const newLen = prompts.length;
-
-        if (newLen >= oldLen || oldLen === 0) {
-            this.#promptField.value = prompts.join(this.#separator);
-            updateInput(this.#promptField);
-        } else {
-            const newPrompts = [...prompts, ...existingPrompts.slice(newLen)];
-            this.#promptField.value = newPrompts.join(this.#separator);
-            updateInput(this.#promptField);
-        }
+        ForgeCouple.editRegions(this.#promptField, this.#separator, ForgeCouple.globalEffect(this.#background),
+            (lines) => lines.splice(0, prompts.length, ...prompts));
     }
 
     /** @param {HTMLInputElement} field */
@@ -236,15 +217,7 @@ class ForgeCoupleMaskHandler {
     }
 
     syncPrompts() {
-        const prompt = this.#promptField.value;
-        let prompts = prompt.split(this.#separator).map((line) => line.trim());
-
-        const radio = this.#background.querySelector("div.wrap>label.selected>span") || this.#background.querySelector("input:checked")?.closest("label")?.querySelector("span") || this.#background.querySelector("input:checked")?.parentElement?.querySelector("span");
-        const background = radio ? radio.textContent : "None";
-
-        if (background === "First Line") prompts = prompts.slice(1);
-        else if (background === "Last Line") prompts = prompts.slice(0, -1);
-
+        const {lines: prompts} = ForgeCouple.regionLines(this.#promptField.value, this.#separator, ForgeCouple.globalEffect(this.#background));
         const active = document.activeElement;
         this.#allRows.forEach((row, i) => {
             const promptCell = row.txt;

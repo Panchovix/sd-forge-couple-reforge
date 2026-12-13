@@ -24,9 +24,9 @@ def is_native(model) -> bool:
 
 def text2cond(sd_model, texts: str) -> list[torch.Tensor]:
     if is_native(sd_model):
-        if model_kind(sd_model) != "Anima":
+        if model_kind(sd_model) not in ("Anima", "Krea2"):
             raise NotImplementedError(
-                f"Only Anima is Supported among the native families of reForge, not {model_kind(sd_model)}..."
+                f"Only Anima and Krea 2 are supported among the native families of reForge, not {model_kind(sd_model)}..."
             )
         from modules_forge import prompt_route
 
@@ -99,9 +99,15 @@ def advanced_mapping(
     width: int,
     height: int,
     mapping: list,
+    background: str = "None",
+    bg_weight: float = 1.0,
 ) -> dict:
     fc_args: dict = {}
-    assert len(couples) == len(mapping)
+    if background != "None":
+        mapping = list(mapping)
+        mapping.insert(0 if background == "First Line" else len(mapping), [0, 1, 0, 1, bg_weight])
+    if len(couples) != len(mapping):
+        raise ValueError("Expected one prompt per region including Global Effect")
 
     for tile_index, (x1, x2, y1, y2, w) in enumerate(mapping):
         # ===== Cond =====

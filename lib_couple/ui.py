@@ -103,7 +103,7 @@ def couple_ui(script, is_img2img: bool, title: str):
                 scale=1,
             )
 
-        with gr.Group(visible=True, elem_classes="fc_bsc") as basic_settings:
+        with gr.Group(visible=True, elem_classes="fc_bsc"):
             with gr.Row():
                 direction = gr.Radio(
                     ["Horizontal", "Vertical"],
@@ -188,7 +188,6 @@ def couple_ui(script, is_img2img: bool, title: str):
 
         def on_mode_change(choice: str):
             return [
-                gr.update(visible=(True if choice in ("Basic", "Mask") else "hidden")),
                 gr.update(visible=(True if choice == "Basic" else "hidden")),
                 gr.update(visible=(True if choice == "Advanced" else "hidden")),
                 gr.update(visible=(True if choice == "Mask" else "hidden")),
@@ -198,7 +197,7 @@ def couple_ui(script, is_img2img: bool, title: str):
         mode.change(
             on_mode_change,
             mode,
-            [basic_settings, direction, adv_settings, msk_settings, placeholder],
+            [direction, adv_settings, msk_settings, placeholder],
             show_progress="hidden",
         ).success(fn=None, **js(f'() => {{ ForgeCouple.preview("{m}"); }}'))
 

@@ -33,7 +33,7 @@ def _include(
         overlap = np.sum((tile_mask == 1) & (mask == 1))
         total = np.sum((mask == 1))
 
-        if (overlap / total) >= threshold:
+        if total > 0 and (overlap / total) >= threshold:
             include.append(i)
 
     return include
@@ -76,11 +76,12 @@ def _prepare_mappings_adv(mapping: list[list[float]]) -> list[np.ndarray]:
 
 
 def _prepare_mappings_mask(mapping: list[dict[str, "Image.Image"]]) -> list[np.ndarray]:
+    from PIL import Image
+
     mappings = []
 
     for m in mapping:
-        m = m["mask"].resize((SIZE, SIZE), Image.Resampling.NEAREST)
-        mappings.append(np.asarray(m, dtype=np.uint8))
+        mappings.append(np.asarray(m["mask"].convert("L").resize((SIZE, SIZE), Image.Resampling.NEAREST)) > 0)
 
     return mappings
 
@@ -128,12 +129,11 @@ def calculate_tiles(self: "ForgeCouple", args: tuple) -> bool:
     prompts: list[str] = self.couples
     bg: str = None
 
-    if mode != "Advanced":
-        background: str = args[6]
-        if background == "First Line":
-            bg, *prompts = prompts
-        if background == "Last Line":
-            *prompts, bg = prompts
+    background: str = args[6]
+    if background == "First Line":
+        bg, *prompts = prompts
+    if background == "Last Line":
+        *prompts, bg = prompts
 
     if mode == "Basic":
         direction: str = args[5]
@@ -145,7 +145,7 @@ def calculate_tiles(self: "ForgeCouple", args: tuple) -> bool:
         mappings: list = _prepare_mappings_adv(mapping)
 
     if mode == "Mask":
-        mapping: list[dict] = self.get_mask()
+        mapping: list[dict] = self.mapping
         assert len(mapping) == len(prompts)
         mappings: list = _prepare_mappings_mask(mapping)
 
@@ -155,7 +155,7 @@ def calculate_tiles(self: "ForgeCouple", args: tuple) -> bool:
 
     for y in range(tile_v):
         for x in range(tile_h):
-            _prompt = [bg] if bg else []
+            _prompt = [bg] if bg and background == "First Line" else []
 
             idx = _include(x, tile_h, y, tile_v, mappings, tile_threshold)
             for i in idx:
@@ -164,6 +164,8 @@ def calculate_tiles(self: "ForgeCouple", args: tuple) -> bool:
                     p = p.replace(k, v)
                 _prompt.append(p)
 
+            if bg and background == "Last Line":
+                _prompt.append(bg)
             self.tiles.append("\n".join(_prompt))
 
     assert len(self.tiles) == tile_h * tile_v

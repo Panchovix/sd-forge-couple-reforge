@@ -1,6 +1,11 @@
+import math
 import re
+from base64 import b64decode
+from io import BytesIO
 from json import dumps
 from typing import TYPE_CHECKING, Callable
+
+from PIL import Image
 
 if TYPE_CHECKING:
     from modules.processing import StableDiffusionProcessing as P
@@ -35,19 +40,35 @@ VERSION = "7.1.0"
 UI_CACHES: dict[bool, tuple[list, Callable]] = {}
 
 
+def prepare_masks(mapping):
+    """Snapshot UI/API masks before sampling so later UI changes cannot shift prompt indices."""
+    if not isinstance(mapping, list) or not mapping:
+        raise ValueError("Expected at least one mask")
+    layers = []
+    for row in mapping:
+        if not isinstance(row, dict):
+            raise ValueError("Expected mask and weight")
+        weight = float(row.get("weight"))
+        mask = row.get("mask")
+        if isinstance(mask, str):
+            with Image.open(BytesIO(b64decode(mask))) as image:
+                mask = image.convert("L")
+        if not isinstance(mask, Image.Image) or not math.isfinite(weight) or weight < 0:
+            raise ValueError("Expected an image and a finite nonnegative weight")
+        layers.append({"mask": mask, "weight": weight})
+    return layers
+
+
 class ForgeCouple(scripts.Script):
 
     def __init__(self):
-        self.is_img2img: bool
-        self.couples: list
-        self.get_mask: Callable
-        self.is_hr: bool
+        self.is_img2img = False
+        self.couples = None
+        self.mapping = None
+        self.get_mask = lambda: None
+        self.is_hr = False
 
-        self.valid: bool
-        """
-        Since raising error within Extensions does NOT cancel the generation,
-        the only way is to forcefully interrupt during generation...
-        """
+        self.valid = False
 
         self.tile_idx: int
         self.tiles: list[str] = []
@@ -131,10 +152,11 @@ class ForgeCouple(scripts.Script):
 
         return prompt
 
-    def invalidate(self, p):
+    def invalidate(self, p, interrupt=False):
+        self.couples = None
         self.valid = False
         p.extra_generation_params.update({"forge_couple": "ERROR"})
-        if shared.opts.fc_do_interrupt:
+        if interrupt and shared.opts.fc_do_interrupt:
             shared.state.interrupt()
 
     def after_extra_networks_activate(
@@ -155,6 +177,8 @@ class ForgeCouple(scripts.Script):
         **kwargs,
     ):
         self.couples = None
+        self.valid = False
+        self.mapping = None
         if not enable:
             return
 
@@ -179,45 +203,40 @@ class ForgeCouple(scripts.Script):
 
         couples: list[str] = [chunk.strip() for chunk in prompts.split(separator)]
 
-        match mode:
-            case "Basic":
-                if len(couples) < (3 - int(background == "None")):
-                    ratio = f"{len(couples)} / {3 - int(background == 'None')}"
-                    logger.error(f"Not Enough Lines in Prompt... [{ratio}]")
-                    self.invalidate(p)
-                    return
+        while couples and not couples[-1]:
+            couples.pop()
 
-            case "Mask":
-                mapping: list = self.get_mask() or mapping
-                assert isinstance(mapping[0], dict)
-                if not mapping:
-                    logger.error("No Mapping...?")
-                    self.invalidate(p)
-                    return
+        if background not in ("None", "First Line", "Last Line") or (
+            background != "None" and (
+                type(background_weight) not in (float, int) or not math.isfinite(background_weight)
+            )
+        ):
+            logger.error("Invalid Global Effect")
+            self.invalidate(p)
+            return
 
-                required: int = len(mapping) + int(background != "None")
-                if len(couples) != required:
-                    ratio = f"{len(couples)} / {required}"
-                    logger.error(f"Number of Couples and Masks mismatched... [{ratio}]")
-                    self.invalidate(p)
-                    return
+        if mode == "Mask":
+            try:
+                mapping = prepare_masks(self.get_mask() or mapping)
+            except (TypeError, ValueError, OSError, Image.DecompressionBombError) as exc:
+                logger.error("Invalid Mask mapping: %s", exc)
+                self.invalidate(p)
+                return
+        elif mode == "Advanced":
+            if not validate_mapping(mapping, True):
+                logger.error("Invalid Advanced mapping")
+                self.invalidate(p)
+                return
+        elif mode != "Basic":
+            logger.error("Invalid Region Assignment")
+            self.invalidate(p)
+            return
 
-            case "Advanced":
-                assert isinstance(mapping[0], list)
-                if not mapping:
-                    logger.error("No Mapping...?")
-                    self.invalidate(p)
-                    return
-
-                if not validate_mapping(mapping, True):
-                    self.invalidate(p)
-                    return
-
-                if len(couples) != len(mapping):
-                    ratio = f"{len(couples)} / {len(mapping)}"
-                    logger.error(f"Number of Couples and Masks mismatched... [{ratio}]")
-                    self.invalidate(p)
-                    return
+        required = (2 if mode == "Basic" else len(mapping)) + int(background != "None")
+        if len(couples) < required or (mode != "Basic" and len(couples) != required):
+            logger.error("Prompt and region count mismatch [%d / %d] including Global Effect", len(couples), required)
+            self.invalidate(p)
+            return
 
         # ===== Infotext =====
         fc_param: dict = {}
@@ -230,15 +249,15 @@ class ForgeCouple(scripts.Script):
             fc_param["forge_couple_direction"] = direction
         if mode == "Advanced":
             fc_param["forge_couple_mapping"] = dumps(mapping)
-        else:
-            fc_param["forge_couple_background"] = background
-            fc_param["forge_couple_background_weight"] = background_weight
+        fc_param["forge_couple_background"] = background
+        fc_param["forge_couple_background_weight"] = background_weight
         fc_param["forge_couple_common_parser"] = common_parser
         fc_param["forge_couple_def_in_prompt"] = def_in_prompt
 
         p.extra_generation_params.update(fc_param)
         # ===== Infotext =====
 
+        self.mapping = mapping
         self.couples = couples
         self.valid = True
 
@@ -273,7 +292,9 @@ class ForgeCouple(scripts.Script):
             return
 
         # ===== Init =====
-        native: bool = is_native(p.sd_model) and model_kind(p.sd_model) == "Anima"
+        family = model_kind(p.sd_model)
+        native = is_native(p.sd_model) and family in ("Anima", "Krea2")
+        mapping = self.mapping
         WIDTH: int = p.hr_upscale_to_x if self.is_hr else p.width
         HEIGHT: int = p.hr_upscale_to_y if self.is_hr else p.height
         IS_HORIZONTAL: bool = direction == "Horizontal"
@@ -281,8 +302,7 @@ class ForgeCouple(scripts.Script):
 
         LINE_COUNT: int = len(self.couples)
 
-        if mode != "Advanced":
-            BG_WEIGHT: float = 0.0 if NO_BACKGROUND else max(0.1, background_weight)
+        BG_WEIGHT: float = 0.0 if NO_BACKGROUND else max(0.1, background_weight)
 
         if mode == "Basic":
             TILE_COUNT: int = LINE_COUNT - int(not NO_BACKGROUND)
@@ -310,8 +330,6 @@ class ForgeCouple(scripts.Script):
                     )
 
                 case "Mask":
-                    mapping: list[dict] = self.get_mask() or mapping
-
                     fc_args = mask_mapping(
                         p.sd_model,
                         self.couples,
@@ -325,7 +343,7 @@ class ForgeCouple(scripts.Script):
 
                 case "Advanced":
                     fc_args = advanced_mapping(
-                        p.sd_model, self.couples, WIDTH, HEIGHT, mapping
+                        p.sd_model, self.couples, WIDTH, HEIGHT, mapping, background, BG_WEIGHT
                     )
         finally:
             if native:
@@ -340,14 +358,20 @@ class ForgeCouple(scripts.Script):
         base_mask = empty_tensor(HEIGHT, WIDTH)
 
         if native:
-            from lib_couple.reforge_dit import AttentionCoupleReForge
-
             # the native hires pass reuses this unet without before_hr: the wrapper tells it apart by the latent size
             shape = getattr(kwargs.get("x", None), "shape", None)
             latent_size = tuple(shape[-2:]) if shape else (HEIGHT // 8, WIDTH // 8)
-            patched_unet = AttentionCoupleReForge.patch_dit(
-                unet, base_mask, fc_args, disable_hr, latent_size
-            )
+            if family == "Krea2":
+                from lib_couple.krea import AttentionCoupleKrea
+
+                blend = getattr(shared.opts, "fc_krea_blend", 0.25)
+                patched_unet = AttentionCoupleKrea.patch_dit(unet, fc_args, disable_hr, latent_size, blend)
+            else:
+                from lib_couple.reforge_dit import AttentionCoupleReForge
+
+                patched_unet = AttentionCoupleReForge.patch_dit(
+                    unet, base_mask, fc_args, disable_hr, latent_size
+                )
         elif is_neo and p.sd_model.model_config.huggingface_repo.endswith("Anima"):
             patched_unet = AttentionCoupleAnima.patch_dit(
                 unet, base_mask, WIDTH, HEIGHT, fc_args
@@ -356,6 +380,6 @@ class ForgeCouple(scripts.Script):
             patched_unet = AttentionCouple.patch_unet(unet, base_mask, fc_args)
 
         if patched_unet is None:
-            self.invalidate(p)
+            self.invalidate(p, interrupt=True)
         else:
             p.sd_model.forge_objects.unet = patched_unet

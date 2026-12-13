@@ -90,8 +90,11 @@ class ForgeCouple {
         const infotext = this.pasteField[mode].value;
         if (!infotext.trim()) return;
 
-        const vals = JSON.parse(infotext);
-        this.dataframe[mode].onPaste(vals);
+        try {
+            this.dataframe[mode].onPaste(JSON.parse(infotext));
+        } catch (err) {
+            console.warn("Invalid Forge Couple mapping", err);
+        }
         this.preview(mode);
 
         this.pasteField[mode].value = "";
@@ -123,7 +126,11 @@ class ForgeCouple {
         const vals = Array.from(rows, (row) => {
             return Array.from(row.querySelectorAll("td"))
                 .slice(0, -1)
-                .map((cell) => parseFloat(cell.textContent));
+                .map((cell) => {
+                    const v = parseFloat(cell.textContent);
+                    // NaN → 0 so JSON never contains null rows/cells
+                    return Number.isFinite(v) ? v : 0.0;
+                });
         });
 
         const json = JSON.stringify(vals);
@@ -211,7 +218,29 @@ class ForgeCouple {
      * @param {string} mode "t2i" | "i2i"
      */
     static onBackgroundChange(mode) {
-        this.maskHandler[mode].syncPrompts();
+        this.maskHandler[mode]?.syncPrompts();
+        this.dataframe[mode]?.syncPrompts();
+    }
+
+    static globalEffect(field) {
+        const checked = field?.querySelector("input:checked");
+        const label = checked?.closest("label") || field?.querySelector("label.selected");
+        return label?.textContent.trim() || checked?.value || "None";
+    }
+
+    static regionLines(text, separator, background) {
+        const lines = text.split(separator).map((line) => line.trim());
+        while (lines.length && !lines.at(-1)) lines.pop();
+        const first = background === "First Line" ? [lines.shift() ?? ""] : [];
+        const last = background === "Last Line" ? [lines.pop() ?? ""] : [];
+        return {lines, join: () => [...first, ...lines, ...last].join(separator)};
+    }
+
+    static editRegions(field, separator, background, edit) {
+        const {lines, join} = this.regionLines(field.value, separator, background);
+        edit(lines);
+        field.value = join();
+        updateInput(field);
     }
 
     static setupMode(mode) {
@@ -257,7 +286,7 @@ class ForgeCouple {
 
         mappingEl.appendChild(mapping_btns);
 
-        this.dataframe[mode] = new ForgeCoupleDataframe(mappingEl, mode, separator);
+        this.dataframe[mode] = new ForgeCoupleDataframe(mappingEl, mode, separator, mskGlobal);
 
         this.mappingTable[mode] = mappingEl.querySelector("tbody");
 

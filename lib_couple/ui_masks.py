@@ -30,9 +30,7 @@ class CoupleMaskData:
     def get_masks(self) -> list[dict]:
         """Return the current masks as well as weights"""
         count = len(self.masks)
-        assert count == len(self.weights)
-
-        if count == 0:
+        if count == 0 or count != len(self.weights):
             return None
 
         return [

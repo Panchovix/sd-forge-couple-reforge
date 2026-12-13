@@ -5,7 +5,7 @@ This is an Extension for the Forge Webui, which allows you to ~~generate couples
 
 ## reForge
 
-This fork also runs on [reForge](https://github.com/Panchovix/stable-diffusion-webui-reForge). SD1 and SDXL work as before, and **Anima** works through the native path of reForge:
+This fork also runs on [reForge](https://github.com/Panchovix/stable-diffusion-webui-reForge). SD1 and SDXL work as before, and **Anima** and **Krea 2** work through the native path of reForge:
 
 - **Basic**, **Mask** and **Advanced** modes
 - each region is encoded the same way as the prompt, and only the positive pass is changed, as in Forge Neo
@@ -13,9 +13,24 @@ This fork also runs on [reForge](https://github.com/Panchovix/stable-diffusion-w
 
 Limitations:
 
-- **Tile Mode** (img2img) is not supported on Anima
-- the other native families of reForge (MOSS Image, Krea2 and the rest) are not supported
+- **Tile Mode** (img2img) is unsupported on Anima and unverified on Krea 2
+- the other native families of reForge (MOSS Image and the rest) are not supported
 - `AND` inside a region is kept as text of that region
+
+### Krea 2
+
+Each line goes through the native text encoder and text fusion separately. A joint attention mask connects each image token to its own regions. Full-frame regions are global. Pixels outside all regional masks can read every line. Weights above one increase attention.
+
+Use **Settings → Forge Couple → [Krea 2] Region Blend** to control the fraction of early blocks that also isolate image regions. The default is 0.25. High values can introduce seams. Regional passes use PyTorch SDPA and dense attention biases whose memory grows quadratically with token count. Edit and reference latents bypass regional prompting.
+
+Adapted from [SillySilk's regional attention and tests](https://github.com/Haoming02/sd-forge-couple/pull/148) and dtrknt15's [validation fixes](https://github.com/Haoming02/sd-forge-couple/pull/150) and [Advanced Global Effect](https://github.com/Haoming02/sd-forge-couple/pull/151). The Krea 2 implementation uses reForge's diffusion wrapper and per-call hooks. It leaves model classes untouched.
+
+Run the CPU tests from this directory with reForge on the Python path:
+
+```sh
+CUDA_VISIBLE_DEVICES='' GRADIO_ANALYTICS_ENABLED=False PYTHONPATH=/path/to/reForge python -B -m unittest discover -s tests -v
+node --test tests/test_prompts.js
+```
 
 To install, clone this repository into the `extensions` folder of reForge (`reforge` is the default branch):
 
@@ -236,7 +251,7 @@ treasure chest
 
 ### Global Effect
 
-In **Basic** and **Mask** modes, you can set either the **first** line or the **last** line of the positive prompt as the "background," affecting the entire image, useful for styles or quality tags.
+In **Basic**, **Advanced** and **Mask** modes, you can set either the **first** line or the **last** line of the positive prompt as the "background," affecting the entire image, useful for styles or quality tags. In Advanced mode keep this extra line outside the mapping table. Two boxes and a global style require three lines.
 
 ### Compatibility Toggle
 
@@ -346,7 +361,7 @@ For usages with API, please refer to the [Wiki](https://github.com/Haoming02/sd-
 > **F**requently **A**sked **Q**uestions
 
 - **Generation gets interrupted at 1st step**
-    - In `Forge`, when raising an Error from an Extension, it only gets caught while the generation continues, leading to `ForgeCouple` failing "silently." To work around this, `ForgeCouple` now interrupts the generation when an error occurs. Check the Console logs to see what went wrong...
+    - Preflight errors disable Forge Couple for the current request and mark the infotext with `forge_couple: ERROR`. Interrupt on Error applies to patch failures during sampling. Check the console for details.
     - *(you could disable this behavior in the settings)*
 
 - **Not Enough Lines in Prompt**
@@ -356,10 +371,10 @@ For usages with API, please refer to the [Wiki](https://github.com/Haoming02/sd-
     - Similarly, the number of lines in prompts should match the number of regions defined in **Advanced** and **Mask** modes
 
 > [!IMPORTANT]
-> Empty lines are still counted; ensure you do not leave an empty line at the end; if you want to have an empty line between each region for clarity, adjust the **Couple Separator**
+> Trailing blank lines are ignored. Internal blank lines still count as regions.
 
 - **Image must contain weights on all pixels**
-    - As mentioned in [Advanced](#advanced-mode) and [Mask](#mask-mode), the entire image must contain weights. This error occurs when you didn't fill the whole image. The easiest way to achieve this:
+    - As mentioned in [Advanced](#advanced-mode) and [Mask](#mask-mode), the entire image must contain weights except on Krea 2. This error occurs when you didn't fill the whole image. The easiest way to achieve this:
         - **Advanced:** Create a layer that covers the entire image *(**i.e.** `0.0, 1.0, 0.0, 1.0`)*
         - **Mask:** Use the **Global Effect**
 
