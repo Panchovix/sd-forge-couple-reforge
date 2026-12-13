@@ -353,12 +353,13 @@ onUiLoaded(() => {
         onElementMounted("#forge_couple_t2i .fc_mapping", () => ForgeCouple.setup());
         onElementMounted("#forge_couple_i2i .fc_mapping", () => ForgeCouple.setup());
         onElementMounted("#img2img_column_size", () => ForgeCouple.setup());
+    } else if (typeof onUiUpdate === "function") {
+        onUiUpdate(() => {
+            if (!ForgeCouple.container.t2i || !ForgeCouple.container.i2i) ForgeCouple.setup();
+        });
     }
     if (typeof onUiTabChange === "function") {
-        onUiTabChange(() => ForgeCouple.setup());
-    }
-    if (typeof onUiUpdate === "function") {
-        onUiUpdate(() => {
+        onUiTabChange(() => {
             if (!ForgeCouple.container.t2i || !ForgeCouple.container.i2i) ForgeCouple.setup();
         });
     }
