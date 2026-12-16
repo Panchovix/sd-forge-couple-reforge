@@ -169,9 +169,9 @@ class ForgeCouple {
                 btns.forEach((btn) => {
                     if (!btn.dataset.fcResBound) {
                         btn.dataset.fcResBound = "1";
-                        btn.onclick = () => {
+                        btn.addEventListener("click", () => {
                             this.preview(mode);
-                        };
+                        });
                     }
                 });
         }
