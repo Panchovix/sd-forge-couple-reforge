@@ -3,11 +3,11 @@ import re
 
 import gradio as gr
 
-from modules.script_callbacks import on_after_component
+from modules.script_callbacks import on_after_component, on_before_ui
 
-I2I_WIDTH: gr.Slider = None
-I2I_HEIGHT: gr.Slider = None
-I2I_SCALE: gr.HTML = None
+_DIMENSIONS = ("img2img_width", "img2img_height", "img2img_scale_resolution_preview")
+_inputs = {}
+_pending = None
 
 pattern = re.compile(r"(\d+)x(\d+)")
 
@@ -82,13 +82,19 @@ def tile_ui() -> tuple[gr.components.Component]:
             gr.update(value=cols),
         ]
 
-    _calc.click(
-        fn=calculate,
-        inputs=[I2I_WIDTH, I2I_HEIGHT, I2I_SCALE, _scale, _overlap],
-        outputs=[_width, _height, tile_h, tile_v],
-        show_progress="hidden",
-        queue=False,
-    )
+    # A custom section order can create Scripts before Dimensions.
+    def bind(width, height, preview):
+        _calc.click(
+            fn=calculate,
+            inputs=[width, height, preview, _scale, _overlap],
+            outputs=[_width, _height, tile_h, tile_v],
+            show_progress="hidden",
+            queue=False,
+        )
+
+    global _pending
+    _pending = bind
+    _bind_when_ready()
 
     tile_replace = gr.Textbox(
         value=None,
@@ -108,18 +114,25 @@ def tile_ui() -> tuple[gr.components.Component]:
     return comps
 
 
+def reset():
+    global _pending
+    _inputs.clear()
+    _pending = None
+
+
+def _bind_when_ready():
+    global _pending
+    if _pending is not None and all(key in _inputs for key in _DIMENSIONS):
+        bind, _pending = _pending, None
+        bind(*(_inputs[key] for key in _DIMENSIONS))
+
+
 def setup_components(component: gr.components.Component, **kwargs):
-    if not (_id := kwargs.get("elem_id", None)):
-        return
-
-    global I2I_WIDTH, I2I_HEIGHT, I2I_SCALE
-
-    if _id == "img2img_width":
-        I2I_WIDTH = component
-    if _id == "img2img_height":
-        I2I_HEIGHT = component
-    if _id == "img2img_scale_resolution_preview":
-        I2I_SCALE = component
+    key = kwargs.get("elem_id")
+    if key in _DIMENSIONS:
+        _inputs[key] = component
+        _bind_when_ready()
 
 
+on_before_ui(reset)
 on_after_component(setup_components)
